@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Filter } from 'lucide-react';
+import { Plus, Filter, Search, Download } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import axios from 'axios';
+import api from '../services/api';
 import AssetTable from '../components/AssetTable';
 import AssetForm from '../components/AssetForm';
 
@@ -9,120 +9,204 @@ const Inventory = () => {
   const [assets, setAssets] = useState([]);
   const [clients, setClients] = useState([]);
   const [templates, setTemplates] = useState([]);
-  
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState(null);
-  
+
   const [searchParams, setSearchParams] = useSearchParams();
-  
-  // Filters
+
   const [filterTemplate, setFilterTemplate] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterClient, setFilterClient] = useState(searchParams.get('client') || '');
+  const [searchTerm, setSearchTerm] = useState('');
 
   const fetchData = () => {
-    let url = 'http://localhost:3000/api/assets';
     const params = new URLSearchParams();
     if (filterTemplate) params.append('templateId', filterTemplate);
     if (filterStatus) params.append('status', filterStatus);
     if (filterClient) params.append('clientId', filterClient);
-    
-    if (params.toString()) url += `?${params.toString()}`;
+    if (searchTerm.trim()) params.append('search', searchTerm.trim());
 
-    axios.get(url).then(response => setAssets(response.data)).catch(e => console.error(e));
-    axios.get('http://localhost:3000/api/clients').then(res => setClients(res.data)).catch(e => console.error(e));
-    axios.get('http://localhost:3000/api/templates').then(res => setTemplates(res.data)).catch(e => console.error(e));
+    const queryStr = params.toString() ? `?${params.toString()}` : '';
+
+    api.get(`/assets${queryStr}`).then((response) => setAssets(response.data || [])).catch((e) => console.error(e));
+    api.get('/clients').then((res) => setClients(res.data || [])).catch((e) => console.error(e));
+    api.get('/templates').then((res) => setTemplates(res.data || [])).catch((e) => console.error(e));
   };
 
   useEffect(() => {
     fetchData();
-  }, [filterTemplate, filterStatus, filterClient]);
+  }, [filterTemplate, filterStatus, filterClient, searchTerm]);
 
   const handleDelete = (id) => {
-    if(window.confirm('Tem a certeza que deseja eliminar este ativo?')) {
-      axios.delete(`http://localhost:3000/api/assets/${id}`)
+    if (window.confirm('Tem certeza que deseja excluir este ativo do inventário?')) {
+      api
+        .delete(`/assets/${id}`)
         .then(() => fetchData())
-        .catch(error => {
+        .catch((error) => {
           console.error(error);
-          alert("Erro ao excluir o ativo. Verifique a conexão ou dependências.");
+          alert('Erro ao excluir o ativo. Verifique a conexão.');
         });
     }
   };
 
   const handleSave = (assetData) => {
-    if (editingAsset) {
-      axios.put(`http://localhost:3000/api/assets/${editingAsset.id}`, assetData)
-        .then(() => { setIsFormOpen(false); setEditingAsset(null); fetchData(); })
-        .catch(error => {
-          console.error(error);
-          alert("Erro ao atualizar o ativo. Verifique os campos obrigatórios.");
-        });
-    } else {
-      axios.post('http://localhost:3000/api/assets', assetData)
-        .then(() => { setIsFormOpen(false); fetchData(); })
-        .catch(error => {
-          console.error(error);
-          alert("Erro ao criar o ativo. Verifique os campos obrigatórios.");
-        });
-    }
+    const req = editingAsset
+      ? api.put(`/assets/${editingAsset.id}`, assetData)
+      : api.post('/assets', assetData);
+
+    req
+      .then(() => {
+        setIsFormOpen(false);
+        setEditingAsset(null);
+        fetchData();
+      })
+      .catch((error) => {
+        console.error(error);
+        alert('Erro ao salvar o ativo. Verifique os campos obrigatórios.');
+      });
+  };
+
+  const handleExportCSV = () => {
+    if (assets.length === 0) return;
+    const headers = ['ID', 'Tag Patrimonial', 'Serial Number', 'MAC Address', 'Template', 'Cliente', 'Status'];
+    const rows = assets.map((a) => {
+      const tpl = templates.find((t) => t.id === a.templateId)?.name || '';
+      const cli = clients.find((c) => c.id === a.clientId)?.name || 'Estoque Interno (STK)';
+      return [a.id, a.name, a.sn, a.mac || '', tpl, cli, a.status]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(',');
+    });
+    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `inventario-ativos-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Inventário</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">Gira o património de TI e os equipamentos</p>
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+            Inventário Patrimonial
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-0.5">
+            Controle de equipamentos, endereços MAC, números de série e especificações dinâmicas.
+          </p>
         </div>
-        
-        <button onClick={() => { setEditingAsset(null); setIsFormOpen(true); }} className="bg-primary hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg flex items-center gap-2 font-medium transition-colors shadow-lg shadow-primary/20">
-          <Plus size={20} />
-          Adicionar Ativo
-        </button>
+
+        <div className="flex items-center gap-2.5">
+          <button onClick={handleExportCSV} className="btn-aaron-outline" title="Exportar planilha CSV">
+            <Download size={15} />
+            <span>Exportar CSV</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setEditingAsset(null);
+              setIsFormOpen(true);
+            }}
+            className="btn-aaron-primary"
+          >
+            <Plus size={16} />
+            <span>Novo Ativo</span>
+          </button>
+        </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm transition-colors duration-200">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap gap-4 items-center bg-slate-50 dark:bg-slate-800/50">
-          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-            <Filter size={20} />
-            <span className="font-medium text-sm">Filtros:</span>
+      <div className="bento-card !p-0 overflow-hidden">
+        {/* Barra de Busca e Filtros */}
+        <div className="p-4 border-b border-[var(--border-color)] flex flex-wrap gap-3 items-center justify-between bg-[var(--bg-surface)]">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar por Tag, Serial (S/N) ou MAC..."
+              className="input-aaron !pl-9 !py-2 font-mono text-xs"
+            />
           </div>
-          
-          <select value={filterClient} onChange={(e) => {
-            setFilterClient(e.target.value);
-            if(e.target.value) {
-              searchParams.set('client', e.target.value);
-            } else {
-              searchParams.delete('client');
-            }
-            setSearchParams(searchParams, { replace: true });
-          }} className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg py-2 px-3 focus:outline-none focus:border-primary">
-            <option value="">Todos os Clientes</option>
-            {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
 
-          <select value={filterTemplate} onChange={(e) => setFilterTemplate(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg py-2 px-3 focus:outline-none focus:border-primary">
-            <option value="">Todos os Templates</option>
-            {templates.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5 text-[var(--text-secondary)] font-mono text-xs mr-1">
+              <Filter size={14} />
+              <span>FILTROS:</span>
+            </div>
 
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm rounded-lg py-2 px-3 focus:outline-none focus:border-primary">
-            <option value="">Todos os Estados</option>
-            <option value="Disponível">Disponível</option>
-            <option value="Em_Transito_Tecnico">Em Trânsito / Técnico</option>
-            <option value="Defeito_Laboratorio">Defeito / Laboratório</option>
-          </select>
+            <select
+              value={filterClient}
+              onChange={(e) => {
+                setFilterClient(e.target.value);
+                if (e.target.value) {
+                  searchParams.set('client', e.target.value);
+                } else {
+                  searchParams.delete('client');
+                }
+                setSearchParams(searchParams, { replace: true });
+              }}
+              className="input-aaron !w-auto !py-1.5 text-xs"
+            >
+              <option value="">Todos os Locais / Clientes</option>
+              <option value="stock">Estoque Interno (STK)</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={filterTemplate}
+              onChange={(e) => setFilterTemplate(e.target.value)}
+              className="input-aaron !w-auto !py-1.5 text-xs"
+            >
+              <option value="">Todos os Templates</option>
+              {templates.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="input-aaron !w-auto !py-1.5 text-xs"
+            >
+              <option value="">Todos os Status</option>
+              <option value="Disponível">Disponível (Estoque)</option>
+              <option value="Em_Transito_Tecnico">Em Operação / Técnico</option>
+              <option value="Defeito_Laboratorio">Laboratório RMA</option>
+            </select>
+          </div>
         </div>
 
-        <AssetTable 
-          assets={assets} clients={clients} templates={templates}
-          onEdit={(asset) => { setEditingAsset(asset); setIsFormOpen(true); }} 
-          onDelete={handleDelete} 
+        <AssetTable
+          assets={assets}
+          clients={clients}
+          templates={templates}
+          onEdit={(asset) => {
+            setEditingAsset(asset);
+            setIsFormOpen(true);
+          }}
+          onDelete={handleDelete}
         />
       </div>
 
       {isFormOpen && (
-        <AssetForm asset={editingAsset} onSave={handleSave} onClose={() => setIsFormOpen(false)} />
+        <AssetForm
+          asset={editingAsset}
+          onSave={handleSave}
+          onClose={() => {
+            setIsFormOpen(false);
+            setEditingAsset(null);
+          }}
+        />
       )}
     </div>
   );

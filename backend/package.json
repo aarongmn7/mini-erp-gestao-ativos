@@ -1,7 +1,8 @@
 {
-  "name": "netasset-backend",
+  "name": "mini-erp-asset-management-api",
   "version": "1.0.0",
-  "description": "Backend para o NetAsset ERP",
+  "description": "API REST para Gestão de Ativos de TI e Telecom — Aaron Nascimento | Engenharia de Software",
+  "author": "Aaron Gabriel Maciel Nascimento <https://github.com/aarongmn7>",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
@@ -11,7 +12,6 @@
     "cors": "^2.8.5",
     "express": "^4.19.2",
     "knex": "^3.2.10",
-    "sqlite": "^5.1.1",
     "sqlite3": "^6.0.1",
     "zod": "^4.4.3"
   }

@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { X, ChevronLeft, CheckCircle2, Monitor, Smartphone, Server, Component, Cpu } from 'lucide-react';
-import axios from 'axios';
+import api from '../services/api';
 
-// A mapping to get an icon based on template name (optional, but makes it look nice)
 const getTemplateIcon = (name) => {
-  if (!name) return <Component size={32} />;
+  if (!name) return <Component size={26} />;
   const n = name.toLowerCase();
-  if (n.includes('desktop') || n.includes('monitor') || n.includes('computador')) return <Monitor size={32} />;
-  if (n.includes('telefone') || n.includes('mobile') || n.includes('celular') || n.includes('iphone')) return <Smartphone size={32} />;
-  if (n.includes('server') || n.includes('servidor') || n.includes('switch') || n.includes('modem') || n.includes('roteador')) return <Server size={32} />;
-  return <Cpu size={32} />;
+  if (n.includes('desktop') || n.includes('monitor') || n.includes('computador')) return <Monitor size={26} />;
+  if (n.includes('telefone') || n.includes('mobile') || n.includes('celular')) return <Smartphone size={26} />;
+  if (n.includes('server') || n.includes('servidor') || n.includes('switch') || n.includes('modem') || n.includes('roteador') || n.includes('firewall')) return <Server size={26} />;
+  return <Cpu size={26} />;
 };
 
 const AssetForm = ({ asset, onSave, onClose }) => {
@@ -17,7 +16,6 @@ const AssetForm = ({ asset, onSave, onClose }) => {
   const [templates, setTemplates] = useState([]);
   const [clients, setClients] = useState([]);
 
-  // Base fields
   const [formData, setFormData] = useState({
     name: '',
     templateId: '',
@@ -29,51 +27,57 @@ const AssetForm = ({ asset, onSave, onClose }) => {
   });
 
   useEffect(() => {
-    axios.get('http://localhost:3000/api/templates').then(res => setTemplates(res.data));
-    axios.get('http://localhost:3000/api/clients').then(res => setClients(res.data));
+    api.get('/templates').then((res) => setTemplates(res.data || []));
+    api.get('/clients').then((res) => setClients(res.data || []));
   }, []);
 
   useEffect(() => {
     if (asset) {
       setFormData({
         ...asset,
+        clientId: asset.clientId || '',
         mac: asset.mac || '',
         specs: asset.specs || {}
       });
-      // If we are editing, skip to step 2 directly
       if (asset.id) {
-         setStep(2);
+        setStep(2);
       }
     }
   }, [asset]);
 
-  const selectedTemplate = templates.find(t => t.id === formData.templateId);
+  const selectedTemplate = templates.find((t) => Number(t.id) === Number(formData.templateId));
+  const selectedClient = clients.find((c) => Number(c.id) === Number(formData.clientId));
 
   const handleTemplateSelect = (template) => {
-    setFormData(prev => ({ ...prev, templateId: template.id, specs: {} }));
+    setFormData((prev) => ({ ...prev, templateId: template.id, specs: {} }));
     setStep(2);
   };
 
-  const selectedClient = clients.find(c => c.id === formData.clientId);
-  
   const getPreviewName = () => {
-    let tName = selectedTemplate ? selectedTemplate.name.toUpperCase().replace(/\s+/g, '-') : 'TEMPLATE';
-    let cCode = selectedClient?.code || 'STK';
-    return `${tName}-XXX-${cCode}`;
+    const tName = selectedTemplate
+      ? selectedTemplate.name
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+      : 'ASSET';
+    const cCode = selectedClient?.code || 'STK';
+    const numPart = asset?.id ? String(asset.id).padStart(3, '0') : 'AUTO';
+    return `${tName}-${numPart}-${cCode}`;
   };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    const finalValue = (name === 'clientId') && value ? parseInt(value) : value;
-    
-    setFormData(prev => ({ 
-      ...prev, 
+    const finalValue = name === 'clientId' && value ? parseInt(value, 10) : value;
+    setFormData((prev) => ({
+      ...prev,
       [name]: finalValue
     }));
   };
 
   const handleSpecChange = (name, value) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       specs: {
         ...prev.specs,
@@ -88,176 +92,244 @@ const AssetForm = ({ asset, onSave, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 dark:bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-3xl shadow-2xl relative transition-colors duration-200 overflow-hidden flex flex-col max-h-[90vh]">
-        <button onClick={onClose} className="absolute right-4 top-4 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors z-10">
-          <X size={24} />
+    <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-color)] w-full max-w-3xl shadow-2xl relative overflow-hidden flex flex-col max-h-[90vh]">
+        <button
+          onClick={onClose}
+          className="absolute right-4 top-4 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors z-10"
+        >
+          <X size={20} />
         </button>
-        
+
         {/* Header / Stepper */}
-        <div className="p-6 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-          <div className="flex items-center gap-2 mb-2">
+        <div className="p-6 border-b border-[var(--border-color)] bg-[var(--bg-base)]">
+          <div className="flex items-center gap-2">
             {step > 1 && !asset?.id && (
-              <button onClick={() => setStep(step - 1)} className="text-slate-500 hover:text-slate-800 dark:hover:text-white p-1 rounded-md transition-colors">
-                <ChevronLeft size={20} />
+              <button
+                onClick={() => setStep(step - 1)}
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-1 rounded transition-colors"
+              >
+                <ChevronLeft size={18} />
               </button>
             )}
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-              {asset?.id ? 'Editar Ativo' : 'Adicionar Novo Ativo'}
+            <h2 className="text-lg font-bold text-[var(--text-primary)]">
+              {asset?.id ? 'Editar Ativo Patrimonial' : 'Cadastrar Novo Ativo'}
             </h2>
           </div>
-          
+
           {!asset?.id && (
-            <div className="flex items-center gap-2 mt-4 text-sm font-medium">
-              <div className={`flex items-center gap-2 ${step >= 1 ? 'text-primary' : 'text-slate-400 dark:text-slate-500'}`}>
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center border-2 ${step >= 1 ? 'border-primary bg-primary/10' : 'border-slate-300 dark:border-slate-600'}`}>1</div>
-                <span className="hidden sm:inline">Template</span>
-              </div>
-              <div className={`w-8 sm:w-12 h-0.5 ${step >= 2 ? 'bg-primary' : 'bg-slate-300 dark:bg-slate-600'}`}></div>
-              <div className={`flex items-center gap-2 ${step >= 2 ? 'text-primary' : 'text-slate-400 dark:text-slate-500'}`}>
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center border-2 ${step >= 2 ? 'border-primary bg-primary/10' : 'border-slate-300 dark:border-slate-600'}`}>2</div>
-                <span className="hidden sm:inline">Questionário</span>
-              </div>
+            <div className="flex items-center gap-3 mt-4 font-mono text-xs">
+              <span className={step >= 1 ? 'text-[var(--text-primary)] font-bold' : 'text-[var(--text-muted)]'}>
+                [01] SELECIONAR TEMPLATE
+              </span>
+              <span className="text-[var(--text-muted)]">/</span>
+              <span className={step >= 2 ? 'text-[var(--text-primary)] font-bold' : 'text-[var(--text-muted)]'}>
+                [02] FICHA TÉCNICA & ALOCAÇÃO
+              </span>
             </div>
           )}
         </div>
 
-        {/* Content */}
-        <div className="p-6 overflow-y-auto flex-1 bg-white dark:bg-slate-800">
+        {/* Body */}
+        <div className="p-6 overflow-y-auto flex-1">
           {step === 1 && (
-            <div className="animate-in fade-in slide-in-from-right-4 duration-300">
-              <h3 className="text-lg font-medium text-slate-800 dark:text-slate-200 mb-6 text-center">Qual é o template do equipamento?</h3>
+            <div>
+              <p className="text-sm text-[var(--text-secondary)] mb-5">
+                Escolha o template técnico do equipamento para carregar os atributos correspondentes:
+              </p>
               {templates.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {templates.map(t => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {templates.map((t) => (
                     <button
                       key={t.id}
+                      type="button"
                       onClick={() => handleTemplateSelect(t)}
-                      className="flex items-center gap-4 p-5 rounded-2xl border-2 border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-primary dark:hover:border-primary hover:shadow-lg hover:-translate-y-0.5 transition-all text-left group"
+                      className="flex items-center gap-4 p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-base)] hover:border-[var(--accent-primary)] transition-all text-left group"
                     >
-                      <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-full text-slate-400 group-hover:text-primary group-hover:bg-primary/10 transition-colors">
+                      <div className="p-3 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-color)]">
                         {getTemplateIcon(t.name)}
                       </div>
-                      <div>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-lg block group-hover:text-primary transition-colors">{t.name}</span>
-                        <span className="text-sm text-slate-500 dark:text-slate-400">Template Dinâmico</span>
+                      <div className="min-w-0">
+                        <span className="font-bold text-[var(--text-primary)] text-sm block truncate">
+                          {t.name}
+                        </span>
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                          {t.custom_fields?.length || 0} atributos dinâmicos
+                        </span>
                       </div>
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className="text-center p-12 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
-                  <Monitor className="mx-auto text-slate-300 mb-4" size={48} />
-                  <p className="text-slate-600 dark:text-slate-400 font-medium text-lg mb-2">Nenhum template cadastrado</p>
-                  <p className="text-slate-500 dark:text-slate-500 text-sm">Adicione templates no painel primeiro.</p>
+                <div className="text-center p-10 bg-[var(--bg-base)] rounded-lg border border-dashed border-[var(--border-color)]">
+                  <p className="font-mono text-sm text-[var(--text-secondary)]">
+                    Nenhum template cadastrado. Crie um template primeiro na aba Templates.
+                  </p>
                 </div>
               )}
             </div>
           )}
 
           {step === 2 && (
-            <form id="asset-form" onSubmit={handleSubmit} className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-              <div className="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex justify-between items-center shadow-sm">
-                <div className="flex flex-col sm:flex-row sm:gap-6">
-                  <p className="text-sm text-slate-500 dark:text-slate-400">Template: <strong className="text-slate-800 dark:text-slate-200 ml-1">{selectedTemplate?.name || 'Desconhecido'}</strong></p>
-                </div>
+            <form id="asset-form" onSubmit={handleSubmit} className="space-y-5">
+              <div className="bg-[var(--bg-base)] p-3.5 rounded-lg border border-[var(--border-color)] flex justify-between items-center">
+                <p className="font-mono text-xs text-[var(--text-secondary)]">
+                  TEMPLATE SELECIONADO:{' '}
+                  <strong className="text-[var(--text-primary)] ml-1">
+                    {selectedTemplate?.name || 'Desconhecido'}
+                  </strong>
+                </p>
                 {!asset?.id && (
-                  <button type="button" onClick={() => setStep(1)} className="text-sm text-primary hover:text-blue-700 font-medium px-3 py-1 bg-primary/10 rounded-lg transition-colors">Alterar</button>
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="btn-aaron-outline !py-1 !px-2.5 !text-xs font-mono"
+                  >
+                    Trocar Template
+                  </button>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-400 mb-1.5">Tag de Identificação Patrimonial</label>
-                  <input type="text" name="name" value={asset?.id ? formData.name : getPreviewName()} readOnly disabled className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 rounded-lg py-2.5 px-4 focus:outline-none cursor-not-allowed font-mono transition-all font-bold tracking-wide" placeholder="Ex: FW Principal Sede" />
+                  <label className="block font-mono text-xs uppercase text-[var(--text-secondary)] mb-1.5">
+                    Tag Patrimonial (Gerada Automaticamente)
+                  </label>
+                  <input
+                    type="text"
+                    name="name"
+                    value={getPreviewName()}
+                    readOnly
+                    disabled
+                    className="input-aaron font-mono font-bold opacity-75 cursor-not-allowed"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-400 mb-1.5">Cliente Associado</label>
-                  <select name="clientId" value={formData.clientId} onChange={handleChange} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg py-2.5 px-4 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all">
-                    <option value="">Nenhum (Em Stock Interno)</option>
-                    {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  <label className="block font-mono text-xs uppercase text-[var(--text-secondary)] mb-1.5">
+                    Cliente Alocado
+                  </label>
+                  <select
+                    name="clientId"
+                    value={formData.clientId}
+                    onChange={handleChange}
+                    className="input-aaron"
+                  >
+                    <option value="">Nenhum (Estoque Interno — STK)</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-400 mb-1.5">Número de Série (S/N) <span className="text-red-500">*</span></label>
-                  <input required type="text" name="sn" value={formData.sn} onChange={handleChange} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg py-2.5 px-4 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all" placeholder="Ex: SN-12345" />
+                  <label className="block font-mono text-xs uppercase text-[var(--text-secondary)] mb-1.5">
+                    Número de Série (S/N) *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    name="sn"
+                    value={formData.sn}
+                    onChange={handleChange}
+                    className="input-aaron font-mono"
+                    placeholder="Ex: FGT100F-998241"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-400 mb-1.5">Endereço MAC</label>
-                  <input type="text" name="mac" value={formData.mac} onChange={handleChange} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg py-2.5 px-4 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all" placeholder="00:1A:2B:3C:4D:5E" />
+                  <label className="block font-mono text-xs uppercase text-[var(--text-secondary)] mb-1.5">
+                    Endereço MAC
+                  </label>
+                  <input
+                    type="text"
+                    name="mac"
+                    value={formData.mac}
+                    onChange={handleChange}
+                    className="input-aaron font-mono uppercase"
+                    placeholder="00:1A:2B:3C:4D:5E"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-400 mb-1.5">Estado</label>
-                  <select name="status" value={formData.status} onChange={handleChange} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg py-2.5 px-4 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all">
-                    <option value="Disponível">Disponível</option>
-                    <option value="Em_Transito_Tecnico">Em Trânsito / Técnico</option>
-                    <option value="Defeito_Laboratorio">Defeito / Laboratório</option>
+                  <label className="block font-mono text-xs uppercase text-[var(--text-secondary)] mb-1.5">
+                    Status Operacional
+                  </label>
+                  <select
+                    name="status"
+                    value={formData.status}
+                    onChange={handleChange}
+                    className="input-aaron"
+                  >
+                    <option value="Disponível">Disponível (Estoque)</option>
+                    <option value="Em_Transito_Tecnico">Em Operação / Técnico</option>
+                    <option value="Defeito_Laboratorio">Defeito / Laboratório RMA</option>
                   </select>
                 </div>
               </div>
 
               {selectedTemplate?.custom_fields && selectedTemplate.custom_fields.length > 0 && (
-                <div className="border-t border-slate-200 dark:border-slate-700 pt-6 mt-6">
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-5 uppercase tracking-wider flex items-center gap-2">
-                    <Component size={16} className="text-primary" /> 
-                    Questionário Específico (Molde: {selectedTemplate.name})
+                <div className="border-t border-[var(--border-color)] pt-5 mt-5">
+                  <h4 className="bento-label !text-[var(--text-primary)] font-semibold mb-4 flex items-center gap-2">
+                    <Component size={15} />
+                    ESPECIFICAÇÕES TÉCNICAS ({selectedTemplate.name})
                   </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    {selectedTemplate.custom_fields.map(field => (
-                      <div key={field.name} className="bg-slate-50 dark:bg-slate-900/30 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
-                        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">{field.label}</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {selectedTemplate.custom_fields.map((field) => (
+                      <div
+                        key={field.name}
+                        className="bg-[var(--bg-base)] p-3.5 rounded-lg border border-[var(--border-color)]"
+                      >
+                        <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
+                          {field.label}
+                        </label>
                         {field.type === 'boolean' ? (
-                          <div className="flex items-center gap-6">
-                            <label className="flex items-center gap-2 cursor-pointer group">
-                              <div className="relative flex items-center justify-center">
-                                <input 
-                                  type="radio" 
-                                  name={field.name} 
-                                  checked={formData.specs[field.name] === true}
-                                  onChange={() => handleSpecChange(field.name, true)}
-                                  className="peer appearance-none w-5 h-5 border-2 border-slate-300 dark:border-slate-600 rounded-full checked:border-primary transition-colors cursor-pointer"
-                                />
-                                <div className="absolute w-2.5 h-2.5 rounded-full bg-primary opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none"></div>
-                              </div>
-                              <span className="text-sm font-medium text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">Sim</span>
+                          <div className="flex items-center gap-6 font-mono text-xs">
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="radio"
+                                name={field.name}
+                                checked={formData.specs[field.name] === true}
+                                onChange={() => handleSpecChange(field.name, true)}
+                              />
+                              <span>SIM</span>
                             </label>
-                            <label className="flex items-center gap-2 cursor-pointer group">
-                              <div className="relative flex items-center justify-center">
-                                <input 
-                                  type="radio" 
-                                  name={field.name} 
-                                  checked={formData.specs[field.name] === false}
-                                  onChange={() => handleSpecChange(field.name, false)}
-                                  className="peer appearance-none w-5 h-5 border-2 border-slate-300 dark:border-slate-600 rounded-full checked:border-primary transition-colors cursor-pointer"
-                                />
-                                <div className="absolute w-2.5 h-2.5 rounded-full bg-primary opacity-0 peer-checked:opacity-100 transition-opacity pointer-events-none"></div>
-                              </div>
-                              <span className="text-sm font-medium text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">Não</span>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="radio"
+                                name={field.name}
+                                checked={formData.specs[field.name] === false}
+                                onChange={() => handleSpecChange(field.name, false)}
+                              />
+                              <span>NÃO</span>
                             </label>
                           </div>
                         ) : field.type === 'select' ? (
                           <select
                             value={formData.specs[field.name] || ''}
                             onChange={(e) => handleSpecChange(field.name, e.target.value)}
-                            className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-lg py-2 px-3 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-sm appearance-none"
+                            className="input-aaron !py-1.5 text-xs"
                           >
-                            <option value="">Selecione uma opção...</option>
-                            {field.options && field.options.split(',').map((opt, idx) => {
-                              const trimmedOpt = opt.trim();
-                              if (!trimmedOpt) return null;
-                              return <option key={idx} value={trimmedOpt}>{trimmedOpt}</option>;
-                            })}
+                            <option value="">Selecione...</option>
+                            {field.options &&
+                              field.options.split(',').map((opt, idx) => {
+                                const trimmedOpt = opt.trim();
+                                if (!trimmedOpt) return null;
+                                return (
+                                  <option key={idx} value={trimmedOpt}>
+                                    {trimmedOpt}
+                                  </option>
+                                );
+                              })}
                           </select>
                         ) : (
-                          <input 
-                            type="text" 
-                            value={formData.specs[field.name] || ''} 
-                            onChange={(e) => handleSpecChange(field.name, e.target.value)} 
-                            className="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white rounded-lg py-2 px-3 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-sm" 
-                            placeholder="Preencha a resposta..."
+                          <input
+                            type="text"
+                            value={formData.specs[field.name] || ''}
+                            onChange={(e) => handleSpecChange(field.name, e.target.value)}
+                            className="input-aaron !py-1.5 text-xs font-mono"
+                            placeholder="Especificação..."
                           />
                         )}
                       </div>
@@ -270,14 +342,14 @@ const AssetForm = ({ asset, onSave, onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-3 z-10">
-          <button type="button" onClick={onClose} className="px-5 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors font-medium">
+        <div className="p-4 border-t border-[var(--border-color)] bg-[var(--bg-base)] flex justify-end gap-2.5">
+          <button type="button" onClick={onClose} className="btn-aaron-outline">
             Cancelar
           </button>
           {step === 2 && (
-            <button form="asset-form" type="submit" className="px-6 py-2.5 rounded-lg bg-primary hover:bg-blue-700 text-white font-medium transition-all duration-200 flex items-center gap-2 shadow-lg shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5">
-              <CheckCircle2 size={20} />
-              Guardar Ativo
+            <button form="asset-form" type="submit" className="btn-aaron-primary">
+              <CheckCircle2 size={16} />
+              <span>Salvar Ativo</span>
             </button>
           )}
         </div>

@@ -1,7 +1,9 @@
 {
-  "name": "frontend",
+  "name": "mini-erp-asset-management-web",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Mini-ERP | Asset Management — Aaron Nascimento | Engenharia de Software",
+  "author": "Aaron Gabriel Maciel Nascimento <https://github.com/aarongmn7>",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,43 +1,93 @@
-# 💻 Mini-ERP - Sistema de Gestão de Ativos de TI
+# 🖥️ Mini-ERP | Asset Management & Dynamic Hardware Templates
 
-Este é um sistema completo de ERP modular projetado para centralizar, monitorar e gerenciar o ciclo de vida de ativos de tecnologia (computadores, servidores, switches e dispositivos móveis). O projeto foi construído utilizando uma arquitetura moderna separando totalmente o ecossistema de API (Backend) e a interface SPA (Frontend).
-
----
-
-## 🛠️ Tecnologias Utilizadas
-
-### Frontend
-* **React** (Componentização modular e gerenciamento de estados unificados)
-* **Vite** (Ambiente de desenvolvimento rápido e bundling otimizado)
-* **Tailwind CSS** (Estilização utilitária responsiva e suporte a Dark Mode nativo)
-* **React Router Dom** (Arquitetura de rotas dinâmicas e proteção de acessos)
-* **Axios** (Integração e consumo da API REST)
-* **Lucide React** (Pacote de ícones dinâmicos de interface)
-
-### Backend & Banco de Dados
-* **Node.js** (Ambiente de execução assíncrono para o servidor)
-* **API REST** (Arquitetura padronizada para endpoints corporativos)
-* **SQL (SQLite)** (Persistência, relacionamentos entre tabelas e integridade dos dados de negócios)
+> **Estudo de Caso de Engenharia de Software & Infraestrutura de TI**  
+> Projetado e desenvolvido do zero por **Aaron Gabriel Maciel Nascimento**  
+> [Portfólio Oficial](https://aaron-nascimento-portfolio.vercel.app/) · [GitHub (@aarongmn7)](https://github.com/aarongmn7) · [LinkedIn](https://www.linkedin.com/in/aaron-nascimento-dev/)
 
 ---
 
-## 📦 Estrutura Modular do Projeto
+## 🎯 1. Problema de Negócio Resolvido
 
-O ecossistema é dividido de forma limpa para facilitar a escalabilidade e a manutenção do código:
+Em operações de **Telecom, NOC (Network Operations Center), Suporte de TI e Provedores de Infraestrutura**, o controle patrimonial de hardware sofre com dois problemas clássicos:
+1. **Rigidez de Schema:** Um Firewall UTM possui atributos técnicos (Throughput, Alta Disponibilidade HA, Firmware) completamente diferentes de um Switch L3 (Portas SFP+, PoE+, VLAN de Gerência) ou de um Servidor Rack 2U (RAID, iDRAC/IPMI, Memória ECC). Sistemas tradicionais exigem migrações de banco de dados a cada novo tipo de equipamento.
+2. **Despadronização de Tags Patrimoniais:** Quando um equipamento sai do estoque interno (`STK`) e é alocado em um cliente corporativo (ex: `VTX`), o rastreio físico e lógico frequentemente perde consistência.
 
-* **`/backend`**: Centraliza os servidores, mapeamento de rotas HTTP, controllers de regras de negócio e consultas ao banco de dados SQL.
-* **`/frontend/src/components`**: Componentes reutilizáveis de alto desempenho, como formulários inteligentes (`AssetForm`), tabelas de renderização dinâmica (`AssetTable`) e layouts de navegação corporativa (`Sidebar`).
-* **`/frontend/src/context`**: Estados globais do sistema, incluindo controle dinâmico de temas (`ThemeContext`).
-* **`/frontend/src/pages`**: Telas principais da aplicação:
-  * `Dashboard`: Métricas operacionais em tempo real.
-  * `Inventory`: Painel de controle e listagem de inventário de hardware.
-  * `Clients` / `Models`: Cadastro e gerenciamento de vínculos corporativos.
-  * `Login`: Fluxo seguro de autenticação de usuários.
+O **Mini-ERP | Asset Management** resolve ambos os desafios através de um **Motor de Templates com Ficha Técnica Dinâmica (JSON Schema)** aliado a um **Gerador Determinístico de Tags Patrimoniais**.
 
 ---
 
-## 🚀 Como Executar o Projeto Localmente
+## 🏗️ 2. Arquitetura Técnica & Diferenciais de Engenharia
 
-1. Clone o repositório para a sua máquina.
-2. Acesse a pasta `/backend`, instale as dependências com `npm install` e inicie o servidor com `npm start`.
-3. Acesse a pasta `/frontend`, instale as dependências com `npm install` e inicie a interface com `npm run dev`.
+* **Motor de Templates Dinâmicos (`custom_fields` + `specs`):** Permite criar categorias de equipamentos com atributos tipados (`STR` Texto Livre, `BOOL` Sim/Não, `ENUM` Múltipla Escolha) que renderizam formulários dinâmicos em tempo de execução no React sem necessidade de `ALTER TABLE`.
+* **Geração e Recálculo Automático de Tags (`TEMPLATE-ID-CLIENTE`):**
+  * Extrai automaticamente siglas de 3 letras para clientes corporativos (ex: *Vortex Telecomunicações* $\rightarrow$ `VTX`).
+  * Gera tags baseadas no ID primário imutável do banco (`FIREWALL-UTM-001-VTX` ou `ROTEADOR-BORDA-BGP-003-STK`), evitando colisões de concorrência em deleções.
+  * Atualiza automaticamente as tags patrimoniais caso o ativo mude de cliente/estoque ou a sigla do cliente seja alterada.
+* **Validação Estrita de Contratos (Zod):** Todos os payloads de entrada (`POST`/`PUT` de Templates, Clientes e Ativos) passam por schemas `zod` no Backend antes de atingir a camada de persistência.
+* **Seed Automático de Demonstração:** Ao iniciar com o banco vazio, o sistema popula automaticamente templates reais de infraestrutura (Firewall UTM, Switch Core L3, Roteador Borda BGP, Servidor Rack 2U), clientes fictícios e ativos de demonstração.
+* **Design System "Aaron Dev Monochrome" (Light & Dark OLED):** Interface em estilo *Bento UI* construída com variáveis CSS semânticas, tipografia `Inter` + `JetBrains Mono`, alto contraste para ambientes de monitoramento (NOC) e persistência de tema no `localStorage`.
+
+---
+
+## 🛠️ 3. Stack Tecnológica
+
+| Camada | Tecnologias |
+| :--- | :--- |
+| **Frontend (SPA)** | React 18, Vite 5, Tailwind CSS, React Router v6, Axios, Lucide Icons |
+| **Backend (API REST)** | Node.js, Express, Zod (Schema Validation), CORS |
+| **Persistência (SQL)** | SQLite3, Knex.js (Query Builder & Schema Builder com Foreign Keys ativas) |
+| **Design System** | Aaron Dev Monochrome (Zinc Light & Pure OLED Dark Mode) |
+
+---
+
+## 🗄️ 4. Modelagem de Dados (Schema Relacional + JSON)
+
+```
+┌──────────────────────────┐       ┌──────────────────────────┐       ┌──────────────────────────┐
+│        templates         │       │          assets          │       │         clients          │
+├──────────────────────────┤       ├──────────────────────────┤       ├──────────────────────────┤
+│ id (PK)                  │1     N│ id (PK)                  │N     1│ id (PK)                  │
+│ tenant_id (INT)          │◄──────┤ templateId (FK CASCADE)  │       │ tenant_id (INT)          │
+│ name (VARCHAR)           │       │ clientId (FK SET NULL)   ├──────►│ name (VARCHAR)           │
+│ custom_fields (JSON TXT) │       │ tenant_id (INT)          │       │ code (CHAR 3)            │
+└──────────────────────────┘       │ name (TAG PATRIMONIAL)   │       │ email (VARCHAR)          │
+                                   │ status (ENUM)            │       │ phone (VARCHAR)          │
+                                   │ sn (SERIAL NUMBER)       │       └──────────────────────────┘
+                                   │ mac (MAC ADDRESS)        │
+                                   │ specs (JSON TXT)         │
+                                   └──────────────────────────┘
+```
+
+---
+
+## 🚀 5. Como Executar Localmente
+
+### Pré-requisitos
+* **Node.js** (v18+ recomendado)
+
+### Passo 1: Iniciar o Backend (API + SQLite)
+```bash
+cd backend
+npm install
+npm start
+```
+> O servidor iniciará em `http://localhost:3000`. Caso o banco esteja vazio, o **Seed Automático** criará os templates, clientes e ativos de demonstração instantaneamente.
+
+### Passo 2: Iniciar o Frontend (React + Vite)
+Em um novo terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+> Acesse a interface no navegador (geralmente em `http://localhost:5173`) e clique em **"Acesso Rápido Recrutador (1-Click Demo)"** na tela de login.
+
+---
+
+## 👨‍💻 Autor & Contato
+
+Desenvolvido por **Aaron Gabriel Maciel Nascimento** — Engenheiro de Software / Desenvolvedor Fullstack.
+
+* 🌐 **Portfólio:** [aaron-nascimento-portfolio.vercel.app](https://aaron-nascimento-portfolio.vercel.app/)
+* 💻 **GitHub:** [github.com/aarongmn7](https://github.com/aarongmn7)
+* 🔗 **LinkedIn:** [linkedin.com/in/aaron-nascimento-dev](https://www.linkedin.com/in/aaron-nascimento-dev/)

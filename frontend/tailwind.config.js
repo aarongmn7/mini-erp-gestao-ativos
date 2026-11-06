@@ -7,16 +7,17 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      },
       colors: {
-        slate: {
-          50: '#f8fafc',
-          100: '#f1f5f9',
-          200: '#e2e8f0',
-          800: '#1e293b',
-          900: '#0f172a',
-        },
-        primary: '#2563eb', // tech blue
-        accent: '#00ff88',  // neon green
+        base: 'var(--bg-base)',
+        surface: 'var(--bg-surface)',
+        'surface-hover': 'var(--bg-surface-hover)',
+        primary: 'var(--accent-primary)',
+        'primary-contrast': 'var(--accent-contrast)',
+        border: 'var(--border-color)',
       }
     },
   },

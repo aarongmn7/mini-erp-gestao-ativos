@@ -1,38 +1,33 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Truck, Wrench, ShieldCheck, Activity, BarChart3, Radio, Database, Building2, ChevronRight } from 'lucide-react';
+import { Box, Truck, Wrench, BarChart3, Database, Building2, ChevronRight, Plus, Layers } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../services/api';
 
-const StatCard = ({ title, value, icon: Icon, colorTheme, loading }) => {
-  const themes = {
-    indigo: { border: "border-indigo-500/20 dark:border-indigo-500/30", bg: "bg-indigo-50/50 dark:bg-slate-800/80", text: "text-indigo-600 dark:text-indigo-400", iconBg: "bg-white dark:bg-slate-900/80" },
-    green: { border: "border-emerald-500/20 dark:border-emerald-500/30", bg: "bg-emerald-50/50 dark:bg-slate-800/80", text: "text-emerald-600 dark:text-emerald-400", iconBg: "bg-white dark:bg-slate-900/80" },
-    blue: { border: "border-blue-500/20 dark:border-blue-500/30", bg: "bg-blue-50/50 dark:bg-slate-800/80", text: "text-blue-600 dark:text-blue-400", iconBg: "bg-white dark:bg-slate-900/80" },
-    amber: { border: "border-amber-500/20 dark:border-amber-500/30", bg: "bg-amber-50/50 dark:bg-slate-800/80", text: "text-amber-600 dark:text-amber-500", iconBg: "bg-white dark:bg-slate-900/80" },
+const StatCard = ({ title, code, value, icon: Icon, statusColor, loading }) => {
+  const dotColors = {
+    neutral: 'bg-zinc-500',
+    success: 'bg-emerald-500',
+    warning: 'bg-amber-400',
+    danger: 'bg-red-500',
   };
 
-  const t = themes[colorTheme] || themes.blue;
-
   return (
-    <div className={`relative overflow-hidden p-6 rounded-2xl border backdrop-blur-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1 ${t.border} ${t.bg} group`}>
-      <div className={`absolute -right-6 -bottom-6 opacity-[0.04] dark:opacity-[0.06] transition-transform duration-500 group-hover:scale-110 group-hover:rotate-6 ${t.text}`}>
-        <Icon size={140} />
+    <div className="bento-card flex flex-col justify-between gap-4 relative overflow-hidden">
+      <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+        <span className="bento-label flex items-center gap-2">
+          <span className={`w-2 h-2 rounded-full ${dotColors[statusColor] || dotColors.neutral}`}></span>
+          {code}
+        </span>
+        <Icon size={17} className="text-[var(--text-secondary)]" />
       </div>
 
-      <div className="relative z-10 flex flex-col gap-5">
-        <div className="flex justify-between items-start">
-          <div className={`p-3 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700/50 ${t.iconBg} ${t.text}`}>
-            <Icon size={24} strokeWidth={2.5} />
-          </div>
-        </div>
-        <div>
-          {loading ? (
-            <div className="h-10 w-24 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg mb-1"></div>
-          ) : (
-            <p className="text-4xl font-black text-slate-800 dark:text-white tracking-tight mb-1">{value}</p>
-          )}
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">{title}</p>
-        </div>
+      <div>
+        {loading ? (
+          <div className="h-9 w-20 bg-[var(--bg-surface-hover)] animate-pulse rounded mb-1"></div>
+        ) : (
+          <p className="font-mono text-3xl font-bold tracking-tight text-[var(--text-primary)]">{value}</p>
+        )}
+        <p className="text-xs font-medium text-[var(--text-secondary)] mt-1">{title}</p>
       </div>
     </div>
   );
@@ -48,186 +43,233 @@ const Dashboard = () => {
   useEffect(() => {
     setLoading(true);
     Promise.all([
-      axios.get('http://localhost:3000/api/dashboard/metrics'),
-      axios.get('http://localhost:3000/api/assets'),
-      axios.get('http://localhost:3000/api/templates'),
-      axios.get('http://localhost:3000/api/clients')
-    ]).then(([resMetrics, resAssets, resTemplates, resClients]) => {
-      const metrics = resMetrics.data;
-      const assets = resAssets.data;
-      const templates = resTemplates.data;
-      const clients = resClients.data || [];
+      api.get('/dashboard/metrics'),
+      api.get('/assets'),
+      api.get('/templates'),
+      api.get('/clients')
+    ])
+      .then(([resMetrics, resAssets, resTemplates, resClients]) => {
+        const metrics = resMetrics.data;
+        const assets = resAssets.data || [];
+        const templates = resTemplates.data || [];
+        const clients = resClients.data || [];
 
-      setStats({
-        total: metrics.total,
-        stock: metrics.stock,
-        active: metrics.active,
-        maintenance: metrics.maintenance,
-      });
+        setStats({
+          total: metrics.total,
+          stock: metrics.stock,
+          active: metrics.active,
+          maintenance: metrics.maintenance,
+        });
 
-      const catCounts = {};
-
-      assets.forEach(a => {
-        if (a.templateId) {
-          const template = templates.find(t => t.id === a.templateId);
-          if (template) {
-            const cat = template.name || 'Geral';
+        const catCounts = {};
+        assets.forEach((a) => {
+          if (a.templateId) {
+            const template = templates.find((t) => t.id === a.templateId);
+            const cat = template?.name || 'Sem Categoria';
             catCounts[cat] = (catCounts[cat] || 0) + 1;
           }
-        }
+        });
+
+        const cStats = Object.keys(catCounts)
+          .map((cat) => ({
+            id: cat,
+            name: cat,
+            count: catCounts[cat]
+          }))
+          .sort((a, b) => b.count - a.count);
+
+        const clientCounts = clients
+          .map((c) => {
+            const match = (metrics.assetsByClient || []).find((abc) => abc.clientId === c.id);
+            return {
+              ...c,
+              assetCount: match ? Number(match.assetCount) : 0
+            };
+          })
+          .sort((a, b) => b.assetCount - a.assetCount);
+
+        setCategoryStats(cStats);
+        setClientStats(clientCounts);
+      })
+      .catch((error) => {
+        console.error('Erro ao carregar dados do dashboard:', error);
+      })
+      .finally(() => {
+        setLoading(false);
       });
-
-      const cStats = Object.keys(catCounts).map(cat => ({
-        id: cat,
-        name: cat,
-        count: catCounts[cat]
-      })).sort((a, b) => b.count - a.count);
-
-      const clientCounts = clients.map(c => {
-        const match = metrics.assetsByClient.find(abc => abc.clientId === c.id);
-        return {
-          ...c,
-          assetCount: match ? Number(match.assetCount) : 0
-        };
-      }).sort((a, b) => b.assetCount - a.assetCount);
-
-      setCategoryStats(cStats);
-      setClientStats(clientCounts);
-    }).catch(error => {
-      console.error("Error fetching dashboard data:", error);
-    }).finally(() => {
-      setLoading(false);
-    });
   }, []);
 
-  const maxCategoryCount = Math.max(...categoryStats.map(c => c.count), 1);
+  const maxCategoryCount = Math.max(...categoryStats.map((c) => c.count), 1);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 pb-10">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl">
-            <Radio size={28} />
+    <div className="space-y-6 pb-6">
+      {/* Header Banner */}
+      <div className="bento-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="font-mono text-xs text-[var(--text-muted)]">&gt;_</span>
+            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
+              Central de Operações e Inventário
+            </h1>
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Operação NetAsset</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm">Monitorização de Inventário Telecom & QA</p>
-          </div>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Monitoramento em tempo real do parque tecnológico, alocações em clientes e laboratório RMA.
+          </p>
         </div>
-        <div className="flex items-center gap-2 text-sm px-4 py-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-lg border border-emerald-200 dark:border-emerald-800/50 font-medium">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-          Sistema Operacional
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button onClick={() => navigate('/templates')} className="btn-aaron-outline">
+            <Layers size={15} />
+            <span>Templates</span>
+          </button>
+          <button onClick={() => navigate('/inventory')} className="btn-aaron-primary">
+            <Plus size={15} />
+            <span>Gerenciar Ativos</span>
+          </button>
         </div>
       </div>
 
-      {/* 1. Grade de Cards de Indicadores */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard loading={loading} title="Total de Ativos" value={stats.total} icon={Database} colorTheme="indigo" />
-        <StatCard loading={loading} title="Ativos Disponíveis" value={stats.stock} icon={Box} colorTheme="green" />
-        <StatCard loading={loading} title="Alocados (Técnico)" value={stats.active} icon={Truck} colorTheme="blue" />
-        <StatCard loading={loading} title="Em Manutenção" value={stats.maintenance} icon={Wrench} colorTheme="amber" />
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          loading={loading}
+          code="KPI // TOTAL"
+          title="Total de Ativos Cadastrados"
+          value={stats.total}
+          icon={Database}
+          statusColor="neutral"
+        />
+        <StatCard
+          loading={loading}
+          code="STK // DISPONÍVEL"
+          title="Em Estoque Interno"
+          value={stats.stock}
+          icon={Box}
+          statusColor="success"
+        />
+        <StatCard
+          loading={loading}
+          code="OPS // ALOCADOS"
+          title="Em Operação / Técnico"
+          value={stats.active}
+          icon={Truck}
+          statusColor="neutral"
+        />
+        <StatCard
+          loading={loading}
+          code="LAB // MANUTENÇÃO"
+          title="Com Defeito / Laboratório"
+          value={stats.maintenance}
+          icon={Wrench}
+          statusColor="warning"
+        />
       </div>
 
-      {/* Grid Principal (Metades Iguais) */}
+      {/* Main Split Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        
-        {/* Lado Esquerdo: Gráfico de Barras */}
-        <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6 shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                <BarChart3 size={20} />
+        {/* Distribuição por Template */}
+        <div className="bento-card flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3 mb-5">
+              <div className="flex items-center gap-2">
+                <BarChart3 size={16} className="text-[var(--text-secondary)]" />
+                <h2 className="bento-label !text-[var(--text-primary)] font-semibold">
+                  DISTRIBUIÇÃO POR TEMPLATE DE HARDWARE
+                </h2>
               </div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">Distribuição por Categoria Macro</h2>
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                {categoryStats.length} categorias
+              </span>
             </div>
-            <span className="text-xs font-medium bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-3 py-1.5 rounded-lg">
-              Top Categorias
-            </span>
-          </div>
-          
-          <div className="flex-1 flex flex-col justify-center gap-6">
+
             {loading ? (
-              <div className="space-y-5 py-4">
-                 {[1, 2, 3, 4].map(i => (
-                   <div key={i} className="animate-pulse">
-                      <div className="flex justify-between mb-2">
-                         <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/4"></div>
-                         <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-12"></div>
-                      </div>
-                      <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded-full w-full"></div>
-                   </div>
-                 ))}
+              <div className="space-y-4 py-4">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-8 bg-[var(--bg-surface-hover)] animate-pulse rounded"></div>
+                ))}
               </div>
             ) : categoryStats.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-slate-500">
-                <BarChart3 size={40} className="mb-3 opacity-20" />
-                <p>Nenhum dado de categoria disponível.</p>
+              <div className="py-12 text-center text-sm text-[var(--text-muted)] font-mono">
+                Nenhum ativo registrado.
               </div>
             ) : (
-              categoryStats.slice(0, 5).map((cat, index) => (
-                <div key={cat.id} className="relative group">
-                  <div className="flex justify-between items-end mb-2">
-                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 truncate pr-4">{cat.name}</span>
-                    <span className="text-sm font-bold text-slate-900 dark:text-white">{cat.count} unid.</span>
+              <div className="space-y-4">
+                {categoryStats.map((cat) => (
+                  <div key={cat.id}>
+                    <div className="flex justify-between items-center mb-1.5 text-xs">
+                      <span className="font-medium text-[var(--text-primary)] truncate pr-4">{cat.name}</span>
+                      <span className="font-mono font-semibold text-[var(--text-secondary)]">
+                        {cat.count} {cat.count === 1 ? 'unid.' : 'unids.'}
+                      </span>
+                    </div>
+                    <div className="w-full bg-[var(--bg-base)] rounded-full h-2.5 overflow-hidden border border-[var(--border-color)]">
+                      <div
+                        className="h-full bg-[var(--accent-primary)] transition-all duration-700"
+                        style={{ width: `${(cat.count / maxCategoryCount) * 100}%` }}
+                      ></div>
+                    </div>
                   </div>
-                  <div className="w-full bg-slate-100 dark:bg-slate-700/50 rounded-full h-3.5 overflow-hidden border border-slate-200 dark:border-slate-700/50">
-                    <div 
-                      className={`h-full rounded-full transition-all duration-1000 ease-out ${index === 0 ? 'bg-primary' : index === 1 ? 'bg-blue-500' : index === 2 ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-500'}`}
-                      style={{ width: `${(cat.count / maxCategoryCount) * 100}%` }}
-                    ></div>
-                  </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>
 
-        {/* Lado Direito: Distribuição por Cliente */}
-        <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6 shadow-sm flex flex-col">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 bg-indigo-500/10 rounded-lg text-indigo-500">
-              <Building2 size={20} />
+        {/* Distribuição por Cliente */}
+        <div className="bento-card flex flex-col">
+          <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3 mb-5">
+            <div className="flex items-center gap-2">
+              <Building2 size={16} className="text-[var(--text-secondary)]" />
+              <h2 className="bento-label !text-[var(--text-primary)] font-semibold">
+                ALOCAÇÃO POR CLIENTE CORPORATIVO
+              </h2>
             </div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">Distribuição por Cliente</h2>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              {clientStats.length} clientes
+            </span>
           </div>
-          
-          <div className="space-y-3 flex-1 overflow-y-auto pr-2">
+
+          <div className="space-y-2.5 flex-1">
             {loading ? (
-              <div className="space-y-3">
-                {[1, 2, 3, 4].map(i => (
-                  <div key={i} className="h-14 bg-slate-100 dark:bg-slate-700/50 rounded-xl animate-pulse"></div>
+              <div className="space-y-2.5">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-12 bg-[var(--bg-surface-hover)] rounded animate-pulse"></div>
                 ))}
               </div>
             ) : clientStats.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-8 text-center text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
-                <p className="font-medium text-slate-700 dark:text-slate-300">Nenhum cliente cadastrado.</p>
+              <div className="py-12 text-center text-sm text-[var(--text-muted)] font-mono">
+                Nenhum cliente cadastrado.
               </div>
             ) : (
               clientStats.map((client) => (
-                <button 
+                <button
                   key={client.id}
                   onClick={() => navigate(`/inventory?client=${client.id}`)}
-                  className="w-full flex items-center justify-between p-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:border-indigo-300 dark:hover:border-indigo-500/30 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-all text-left group"
+                  className="w-full flex items-center justify-between p-3 rounded-lg bg-[var(--bg-base)] border border-[var(--border-color)] hover:border-[var(--text-muted)] transition-all text-left group"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-400 group-hover:text-indigo-500 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-500/20 transition-colors">
-                      <Building2 size={16} />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="px-2 py-1 rounded bg-[var(--bg-surface)] border border-[var(--border-color)] font-mono text-xs font-bold text-[var(--text-primary)]">
+                      {client.code || 'CLI'}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--text-primary)] truncate">{client.name}</p>
+                      <p className="font-mono text-[11px] text-[var(--text-muted)] truncate">
+                        {client.email || 'Sem e-mail registrado'}
+                      </p>
                     </div>
-                    <span className="text-sm font-bold text-slate-800 dark:text-slate-200 line-clamp-1">{client.name}</span>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-600">
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="px-2.5 py-1 bg-[var(--bg-surface)] text-[var(--text-primary)] font-mono text-xs font-semibold rounded border border-[var(--border-color)]">
                       {client.assetCount} ativos
                     </span>
-                    <ChevronRight size={16} className="text-slate-400 group-hover:text-indigo-500 transition-colors" />
+                    <ChevronRight size={15} className="text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
                   </div>
                 </button>
               ))
             )}
           </div>
         </div>
-
       </div>
     </div>
   );
